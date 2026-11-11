@@ -267,6 +267,7 @@ def search(
     root_move: np.ndarray,
     consts: np.ndarray,
     bound_arrows: int,
+    min_work: int,
 ) -> int:
     """Return 1 if mover wins, 0 if loses, -1 if node_limit hit.
 
@@ -280,6 +281,7 @@ def search(
     P_N = np.zeros(MAX_PLY, np.int64)
     P_I = np.zeros(MAX_PLY, np.int64)
     P_CUR = np.zeros(MAX_PLY, np.int64)
+    P_START = np.zeros(MAX_PLY, np.int64)
     MV = np.zeros((MAX_PLY, MAX_MOVES), np.int64)
     SC = np.zeros((MAX_PLY, MAX_MOVES), np.int64)
 
@@ -301,6 +303,7 @@ def search(
                 from_tt = True
             else:
                 stats[0] += 1
+                P_START[p] = stats[0]
                 if stats[0] >= node_limit:
                     return -1
                 if bound_arrows >= 0 and popcount(P_ARR[p]) >= bound_arrows:
@@ -348,7 +351,7 @@ def search(
                 continue
         # a result is known for the node at ply p: propagate upward
         while True:
-            if not from_tt:
+            if not from_tt and stats[0] - P_START[p] >= min_work:
                 stats[2] += tt_store(tt, P_KEY[p], res, mask)
                 stats[3] += 1
             from_tt = False
@@ -427,6 +430,7 @@ class FastSolver:
         node_limit: int = 1 << 62,
         order_ply: int = 6,
         bound_arrows: int = -1,
+        min_work: int = 1,
     ) -> tuple[int, int | None]:
         """Return (result, winning root move packed or None). result: 1 win, 0 loss, -1 unknown."""
         me, opp = (pos.white, pos.black) if pos.turn == 0 else (pos.black, pos.white)
@@ -448,6 +452,7 @@ class FastSolver:
                 root,
                 self.consts,
                 bound_arrows,
+                min_work,
             )
         )
         log.info(

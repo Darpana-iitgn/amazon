@@ -107,6 +107,7 @@ def main() -> None:
             a.height,
             a.tt_bits,
             a.order_ply,
+            a.bound_arrows,
             a.slice_nodes,
             a.max_seconds,
             a.overwrite,
