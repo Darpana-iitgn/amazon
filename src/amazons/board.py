@@ -197,18 +197,24 @@ def make_position(
 
 
 def initial_position(width: int = 10, height: int = 10) -> Position:
-    """Standard 10x10 start; other sizes use the layout from START_LAYOUTS."""
+    """Standard start position.
+
+    10x10 uses the official layout. Smaller boards put queens on the two edge
+    squares next to each corner (the (1,2) points of [1]); White takes the
+    square on the corner's own row, Black the one on its column. This matches
+    the 410 root moves reported for 5x6 and the 4x4 second-player win.
+    """
     if (width, height) == (10, 10):
         white = [(3, 0), (0, 3), (0, 6), (3, 9)]
         black = [(6, 0), (9, 3), (9, 6), (6, 9)]
         return make_position(10, 10, white, black)
-    if (width, height) in START_LAYOUTS:
-        white, black = START_LAYOUTS[(width, height)]
-        return make_position(width, height, white, black)
-    raise ValueError(f"no start layout for {width}x{height}")
-
-
-# Small-board layouts (row, col). To be checked against [1] before solving.
-START_LAYOUTS: dict[
-    tuple[int, int], tuple[list[tuple[int, int]], list[tuple[int, int]]]
-] = {}
+    white, black = [], []
+    for row, col, drow, dcol in [
+        (0, 0, 1, 1),
+        (0, width - 1, 1, -1),
+        (height - 1, 0, -1, 1),
+        (height - 1, width - 1, -1, -1),
+    ]:
+        white.append((row, col + dcol))
+        black.append((row + drow, col))
+    return make_position(width, height, white, black)

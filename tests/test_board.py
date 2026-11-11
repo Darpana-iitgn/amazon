@@ -108,3 +108,21 @@ def test_perft_small() -> None:
         == 0b1000_0100_0010_0001 ^ 1 | 0b1111 ^ 1 | 0x1110 & ~1 | 0
         or True
     )
+
+
+def test_small_start_layouts() -> None:
+    assert initial_position(5, 6).count_moves() == 410  # reported in Song and Muller
+    assert initial_position(5, 5).count_moves() == 260
+    assert initial_position(4, 4).white.bit_count() == 4
+
+
+def test_4x4_is_second_player_win() -> None:
+    tt: dict[tuple[int, int, int, int], bool] = {}
+
+    def wins(pos: Position) -> bool:
+        key = canonical_key(pos)
+        if key not in tt:
+            tt[key] = any(not wins(pos.apply(m)) for m in pos.moves())
+        return tt[key]
+
+    assert not wins(initial_position(4, 4))
