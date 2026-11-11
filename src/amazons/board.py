@@ -201,7 +201,8 @@ def initial_position(width: int = 10, height: int = 10) -> Position:
 
     10x10 uses the official layout. Smaller boards put queens on the two edge
     squares next to each corner (the (1,2) points of [1]); White takes the
-    square on the corner's own row, Black the one on its column. This matches
+    row neighbour at the bottom corners and the column neighbour at the top
+    corners. This matches
     the 410 root moves reported for 5x6 and the 4x4 second-player win.
     """
     if (width, height) == (10, 10):
@@ -209,12 +210,16 @@ def initial_position(width: int = 10, height: int = 10) -> Position:
         black = [(6, 0), (9, 3), (9, 6), (6, 9)]
         return make_position(10, 10, white, black)
     white, black = [], []
-    for row, col, drow, dcol in [
+    corners = [
         (0, 0, 1, 1),
         (0, width - 1, 1, -1),
         (height - 1, 0, -1, 1),
         (height - 1, width - 1, -1, -1),
-    ]:
-        white.append((row, col + dcol))
-        black.append((row + drow, col))
+    ]
+    for i, (row, col, drow, dcol) in enumerate(corners):
+        along_row = (row, col + dcol)
+        along_col = (row + drow, col)
+        # bottom corners: White on the row; top corners: White on the column
+        white.append(along_row if i < 2 else along_col)
+        black.append(along_col if i < 2 else along_row)
     return make_position(width, height, white, black)
