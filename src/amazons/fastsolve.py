@@ -199,6 +199,41 @@ def static_bounds(me: int, opp: int, arr: int, consts: np.ndarray) -> int:
 
 
 @njit(cache=True)
+def normalize(me: int, opp: int, arr: int, consts: np.ndarray) -> int:
+    """Return arrows with provably dead squares burnt.
+
+    Trapped queens (every neighbour burnt) can never move and block exactly
+    like arrows. Squares not connected to any live queen can never be used.
+    Both changes leave the game unchanged but merge transposed positions.
+    """
+    full = consts[3]
+    q = me | opp
+    # permanently trapped queens act as arrows
+    changed = True
+    while changed:
+        changed = False
+        open_sq = full & ~arr  # squares that are not burnt (queens may move away)
+        qq = q & ~arr
+        while qq:
+            low = qq & -qq
+            qq ^= low
+            if not (neighbours(low, consts) & open_sq):
+                arr |= low
+                changed = True
+    live = q & ~arr
+    me &= ~arr
+    opp &= ~arr
+    alive = full & ~arr
+    comp = live
+    while True:
+        grown = (comp | neighbours(comp, consts)) & alive
+        if grown == comp:
+            break
+        comp = grown
+    return arr | (alive & ~comp)
+
+
+@njit(cache=True)
 def gen_moves(
     step: np.ndarray,
     me: int,
@@ -268,6 +303,7 @@ def search(
     consts: np.ndarray,
     bound_arrows: int,
     min_work: int,
+    normalise: bool,
 ) -> int:
     """Return 1 if mover wins, 0 if loses, -1 if node_limit hit.
 
@@ -294,6 +330,11 @@ def search(
         res = -1
         from_tt = False
         if need_init:
+            if normalise:
+                a2 = normalize(P_ME[p], P_OPP[p], P_ARR[p], consts)
+                P_ARR[p] = a2
+                P_ME[p] &= ~a2
+                P_OPP[p] &= ~a2
             key = canonical(P_ME[p], P_OPP[p], P_ARR[p], perm, nsym, nchunk)
             P_KEY[p] = key
             r = tt_probe(tt, key, mask)
@@ -339,6 +380,8 @@ def search(
                 m = MV[p, i]
                 P_I[p] = i + 1
                 P_CUR[p] = m
+                if p == 0:
+                    stats[5] = i + 1
                 frm = m & 0xFF
                 to = (m >> 8) & 0xFF
                 ar = (m >> 16) & 0xFF
@@ -382,8 +425,9 @@ class FastSolver:
         self.step = self._build_step()
         self.perm, self.nsym, self.nchunk = self._build_perm()
         self.tt = np.zeros(1 << self.tt_bits, np.int64)
-        self.stats = np.zeros(5, np.int64)
+        self.stats = np.zeros(6, np.int64)
         self.consts = self._build_consts()
+        self.root_moves = 0
 
     def _build_step(self) -> np.ndarray:
         w, h = self.width, self.height
@@ -431,10 +475,12 @@ class FastSolver:
         order_ply: int = 6,
         bound_arrows: int = -1,
         min_work: int = 1,
+        normalise: bool = True,
     ) -> tuple[int, int | None]:
         """Return (result, winning root move packed or None). result: 1 win, 0 loss, -1 unknown."""
         me, opp = (pos.white, pos.black) if pos.turn == 0 else (pos.black, pos.white)
         root = np.zeros(1, np.int64)
+        self.root_moves = pos.count_moves()
         t0 = time.time()
         res = int(
             search(
@@ -453,16 +499,19 @@ class FastSolver:
                 self.consts,
                 bound_arrows,
                 min_work,
+                normalise,
             )
         )
         log.info(
-            "result=%d nodes=%d tt_hits=%d overwrites=%d stored=%d bound_cutoffs=%d time=%.1fs",
+            "result=%d nodes=%d tt_hits=%d overwrites=%d stored=%d bound_cutoffs=%d root_move=%d/%d time=%.1fs",
             res,
             self.stats[0],
             self.stats[1],
             self.stats[2],
             self.stats[3],
             self.stats[4],
+            self.stats[5],
+            self.root_moves,
             time.time() - t0,
         )
         return res, (int(root[0]) if res == 1 else None)
