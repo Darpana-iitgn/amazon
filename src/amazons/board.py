@@ -200,26 +200,23 @@ def initial_position(width: int = 10, height: int = 10) -> Position:
     """Standard start position.
 
     10x10 uses the official layout. Smaller boards put queens on the two edge
-    squares next to each corner (the (1,2) points of [1]); White takes the
-    row neighbour at the bottom corners and the column neighbour at the top
-    corners. This matches
-    the 410 root moves reported for 5x6 and the 4x4 second-player win.
+    squares next to each corner (the (1,2) points of [1]): White on both
+    bottom corners, Black on both top corners. This reproduces the 410 root
+    moves and the B1/D1 and E5 queens in the 5x6 line of Song and Mueller.
     """
     if (width, height) == (10, 10):
         white = [(3, 0), (0, 3), (0, 6), (3, 9)]
         black = [(6, 0), (9, 3), (9, 6), (6, 9)]
         return make_position(10, 10, white, black)
     white, black = [], []
-    corners = [
-        (0, 0, 1, 1),
-        (0, width - 1, 1, -1),
-        (height - 1, 0, -1, 1),
-        (height - 1, width - 1, -1, -1),
-    ]
-    for i, (row, col, drow, dcol) in enumerate(corners):
-        along_row = (row, col + dcol)
-        along_col = (row + drow, col)
-        # bottom corners: White on the row; top corners: White on the column
-        white.append(along_row if i < 2 else along_col)
-        black.append(along_col if i < 2 else along_row)
+    for i, (row, col, drow, dcol) in enumerate(
+        [
+            (0, 0, 1, 1),
+            (0, width - 1, 1, -1),
+            (height - 1, 0, -1, 1),
+            (height - 1, width - 1, -1, -1),
+        ]
+    ):
+        squares = [(row, col + dcol), (row + drow, col)]
+        (white if i < 2 else black).extend(squares)
     return make_position(width, height, white, black)
