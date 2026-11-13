@@ -35,9 +35,9 @@ def make_player(name: str, rng: random.Random, depth: int, top_k: int) -> Player
     return ablation_player(name, rng, SearchConfig(depth=depth, top_k=top_k))
 
 
-def play_game(args: tuple[str, str, int, int, int, int, int]) -> dict:
+def play_game(args: tuple[str, str, int, int, int, int, int, int]) -> dict:
     """Play one game; returns the winner colour (0 white, 1 black) and ply count."""
-    white_name, black_name, size, depth, top_k, seed, max_plies = args
+    white_name, black_name, size, depth, top_k, seed, max_plies, random_plies = args
     rng = random.Random(seed)
     players = {
         WHITE: make_player(white_name, rng, depth, top_k),
@@ -46,7 +46,10 @@ def play_game(args: tuple[str, str, int, int, int, int, int]) -> dict:
     pos = initial_position(size, size)
     plies = 0
     while pos.has_move() and plies < max_plies:
-        pos = pos.apply(players[pos.turn](pos))
+        if plies < random_plies:
+            pos = pos.apply(rng.choice(list(pos.moves())))
+        else:
+            pos = pos.apply(players[pos.turn](pos))
         plies += 1
     winner = pos.winner()
     return {
@@ -67,14 +70,19 @@ def match(
     top_k: int,
     seed: int,
     workers: int,
+    random_plies: int,
 ) -> dict:
     """Play `games` games with colours swapped every game; return a's score."""
     jobs = []
     for g in range(games):
         if g % 2 == 0:
-            jobs.append((a, b, size, depth, top_k, seed + g, 4 * size * size))
+            jobs.append(
+                (a, b, size, depth, top_k, seed + g // 2, 4 * size * size, random_plies)
+            )
         else:
-            jobs.append((b, a, size, depth, top_k, seed + g, 4 * size * size))
+            jobs.append(
+                (b, a, size, depth, top_k, seed + g // 2, 4 * size * size, random_plies)
+            )
     with ProcessPoolExecutor(workers) as pool:
         results = list(pool.map(play_game, jobs))
     wins = 0
@@ -102,6 +110,9 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=10)
     ap.add_argument("--seed", type=int, default=12345)
     ap.add_argument(
+        "--random-plies", type=int, default=4, help="random opening plies for variety"
+    )
+    ap.add_argument(
         "--ablation", action="store_true", help="full bot vs each feature removed"
     )
     ap.add_argument("--overwrite", action="store_true")
@@ -119,7 +130,7 @@ def main() -> None:
     else:
         pairs = [("full", "random"), ("full", "simple"), ("full", "no_endgame")]
     rows = [
-        match(x, y, a.games, a.size, a.depth, a.top_k, a.seed, workers)
+        match(x, y, a.games, a.size, a.depth, a.top_k, a.seed, workers, a.random_plies)
         for x, y in pairs
     ]
     path.write_text(json.dumps({"args": vars(a), "rows": rows}, indent=1))

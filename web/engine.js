@@ -247,15 +247,108 @@ const Amazons = (() => {
     return best;
   }
 
+
+  /* ---- notation: "d1-d4xd7" (file letter + rank from the bottom) ---- */
+
+  function squareName(sq, w) {
+    return String.fromCharCode(97 + (sq % w)) + (Math.floor(sq / w) + 1);
+  }
+  function moveToString(m, w) {
+    return `${squareName(m & 255, w)}-${squareName((m >> 8) & 255, w)}x${squareName((m >> 16) & 255, w)}`;
+  }
+  function parseSquare(txt, w, h) {
+    const mt = /^([a-z])(\d{1,2})$/.exec(txt);
+    if (!mt) return -1;
+    const c = mt[1].charCodeAt(0) - 97;
+    const r = parseInt(mt[2], 10) - 1;
+    return c >= 0 && c < w && r >= 0 && r < h ? r * w + c : -1;
+  }
+  /* Parse "d1-d4xd7" (also accepts en dash and the multiplication sign). Returns -1 if malformed. */
+  function parseMove(txt, w, h) {
+    const mt = /^\s*([a-z]\d{1,2})\s*[-\u2013]\s*([a-z]\d{1,2})\s*[x\u00d7]\s*([a-z]\d{1,2})\s*$/i.exec(txt);
+    if (!mt) return -1;
+    const [a, b, c] = [1, 2, 3].map((i) => parseSquare(mt[i].toLowerCase(), w, h));
+    return a < 0 || b < 0 || c < 0 ? -1 : a | (b << 8) | (c << 16);
+  }
+
+  /* +1 where White reaches the square first by queen moves, -1 for Black, 0 for ties/unreachable. */
+  function territory(pos) {
+    const qw = queenDistances(pos, WHITE);
+    const qb = queenDistances(pos, BLACK);
+    const out = new Int8Array(pos.w * pos.h);
+    for (let s = 0; s < out.length; s++) {
+      if (pos.cells[s] !== 0) continue;
+      out[s] = qw[s] < qb[s] ? 1 : qb[s] < qw[s] ? -1 : 0;
+    }
+    return out;
+  }
+
+  /* ---- timed iterative deepening ---- */
+
+  class Timeout extends Error {}
+  let deadline = Infinity;
+
+  function negamaxT(pos, depth, alpha, beta, ply, k, rng) {
+    if (Date.now() > deadline) throw new Timeout();
+    if (!hasMove(pos)) return -WIN + ply;
+    if (depth === 0) return staticFor(pos);
+    let best = -Infinity;
+    for (const m of ordered(pos, k, rng)) {
+      const v = -negamaxT(apply(pos, m), depth - 1, -beta, -alpha, ply + 1, k, rng);
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  /* Best move within roughly `ms` milliseconds; always completes depth 1. */
+  function bestMoveTimed(pos, ms, k, rng = Math.random, maxDepth = 6) {
+    let cand = ordered(pos, k, rng);
+    let best = cand[0];
+    deadline = Infinity;
+    for (let depth = 1; depth <= maxDepth; depth++) {
+      if (depth === 2) deadline = Date.now() + ms;
+      let roundBest = cand[0];
+      let roundV = -Infinity;
+      let alpha = -Infinity;
+      const scored = [];
+      try {
+        for (const m of cand) {
+          const v = -negamaxT(apply(pos, m), depth - 1, -Infinity, -alpha, 1, k, rng);
+          scored.push([v, m]);
+          if (v > roundV) { roundV = v; roundBest = m; }
+          if (v > alpha) alpha = v;
+        }
+      } catch (e) {
+        if (e instanceof Timeout) break;
+        throw e;
+      }
+      best = roundBest;
+      if (roundV > WIN / 2) break; // forced win found
+      scored.sort((x, y) => y[0] - x[0]);
+      cand = scored.map((x) => x[1]);
+    }
+    deadline = Infinity;
+    return best;
+  }
+
   const LEVELS = {
-    easy: { depth: 1, k: 1 },
-    medium: { depth: 2, k: 6 },
-    hard: { depth: 3, k: 5 },
+    easy: { ms: 0, depth: 1, k: 1 },
+    medium: { ms: 700, depth: 2, k: 6 },
+    hard: { ms: 3000, depth: 6, k: 6 },
   };
+
+  /* Move for a named level (timed search for medium and hard). */
+  function levelMove(pos, level, rng = Math.random) {
+    const cfg = LEVELS[level];
+    return cfg.ms === 0 ? bestMove(pos, cfg.depth, cfg.k, rng) : bestMoveTimed(pos, cfg.ms, cfg.k, rng, cfg.depth);
+  }
 
   return {
     WHITE, BLACK, ARROW, Position, initialPosition, moves, hasMove, apply, isLegal,
-    queenTargets, arrowTargets, queenSquares, evaluate, bestMove, LEVELS,
+    queenTargets, arrowTargets, queenSquares, evaluate, bestMove, bestMoveTimed, levelMove, LEVELS,
+    squareName, moveToString, parseMove, territory,
   };
 })();
 

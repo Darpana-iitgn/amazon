@@ -1,0 +1,3 @@
+[build]
+  publish = "docs"
+  command = "python web/build.py"

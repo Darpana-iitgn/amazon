@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Game of the Amazons</title>
+<meta name="description" content="Play the Game of the Amazons against a bot, a friend, or watch two bots play. Runs entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9B%3C/text%3E%3C/svg%3E">
 <style>
 :root {
   box-sizing: border-box;
@@ -11,54 +13,65 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
   --bg: #f5f2ea; --fg: #1d1d1b; --muted: #6b6a63; --panel: #ffffff; --line: #d4cfc2;
   --sq-a: #ecd9b5; --sq-b: #b98b5a; --burnt: #3a3532; --accent: #1f6feb;
-  --hi: rgba(31, 111, 235, 0.55); --last: rgba(235, 180, 31, 0.55);
+  --hi: rgba(31, 111, 235, 0.55); --last: rgba(235, 180, 31, 0.5); --hint: rgba(26, 127, 55, 0.7);
   --white-q: #fbfbf6; --black-q: #17171a; --ok: #1a7f37; --bad: #b42318;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #161614; --fg: #ecebe4; --muted: #a09f96; --panel: #22221f; --line: #3a3934;
     --sq-a: #c9b48a; --sq-b: #8c6a45; --burnt: #0f0e0d; --accent: #58a6ff;
-    --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.55);
+    --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.5); --hint: rgba(63, 185, 80, 0.8);
   }
 }
 :root[data-theme="dark"] {
   --bg: #161614; --fg: #ecebe4; --muted: #a09f96; --panel: #22221f; --line: #3a3934;
   --sq-a: #c9b48a; --sq-b: #8c6a45; --burnt: #0f0e0d; --accent: #58a6ff;
-  --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.55);
+  --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.5); --hint: rgba(63, 185, 80, 0.8);
 }
-html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 760px; margin: 0 auto; padding: 16px 14px 32px; }
+main { max-width: 780px; margin: 0 auto; padding: 16px 14px 36px; }
 h1 { font-size: 1.35rem; margin: 4px 0 2px; }
 .sub { color: var(--muted); margin: 0 0 12px; font-size: 0.92rem; }
-.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
 label { display: flex; flex-direction: column; font-size: 0.78rem; color: var(--muted); gap: 2px; }
-select, button { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--fg); padding-bottom: 8px; }
+select, button, textarea { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
 button { cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button:disabled { opacity: 0.5; cursor: default; }
-#status { min-height: 1.6em; margin: 6px 0 8px; font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+[hidden] { display: none !important; }
+#status { min-height: 1.6em; margin: 6px 0 6px; font-weight: 600; }
 #status.win { color: var(--ok); } #status.loss { color: var(--bad); }
+#evalbar { display: flex; height: 10px; width: min(100%, 560px); margin: 0 auto 8px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); }
+#evalbar .w { background: #f4f1e8; transition: width 0.3s; } #evalbar .b { background: #222; flex: 1; }
 .boardwrap { display: flex; justify-content: center; }
 #board { display: grid; width: min(100%, 560px); aspect-ratio: 1; border: 2px solid var(--burnt); border-radius: 4px; touch-action: manipulation; }
 .sq { position: relative; border: 0; padding: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(14px, 5.2vw, 34px); line-height: 1; }
-.sq.light { background: var(--sq-a); } .sq.dark { background: var(--sq-b); }
+.sq.light { background-color: var(--sq-a); } .sq.dark { background-color: var(--sq-b); }
+.sq.tw { background-image: linear-gradient(rgba(255,255,255,0.38), rgba(255,255,255,0.38)); }
+.sq.tb { background-image: linear-gradient(rgba(0,0,0,0.38), rgba(0,0,0,0.38)); }
 .sq.burnt { background: var(--burnt); color: #d3c9bd; }
 .sq.last::after { content: ""; position: absolute; inset: 0; background: var(--last); pointer-events: none; }
+.sq.hint { box-shadow: inset 0 0 0 4px var(--hint); }
 .sq.pick { box-shadow: inset 0 0 0 3px var(--accent); }
 .sq.sel { box-shadow: inset 0 0 0 4px var(--accent); }
 .sq.target::before { content: ""; width: 26%; height: 26%; border-radius: 50%; background: var(--hi); position: absolute; }
 .sq.arrowt::before { content: ""; width: 34%; height: 34%; border: 3px solid var(--hi); border-radius: 50%; position: absolute; }
 .q-w { color: var(--white-q); text-shadow: 0 0 2px #000, 0 0 1px #000, 0 1px 0 #000; }
 .q-b { color: var(--black-q); text-shadow: 0 0 1px rgba(255,255,255,0.7); }
-.ghost { opacity: 0.55; }
-.coords { font-size: 0.62rem; position: absolute; color: rgba(0,0,0,0.55); pointer-events: none; }
+.coords { font-size: 0.62rem; position: absolute; color: rgba(0,0,0,0.6); pointer-events: none; font-style: normal; }
 .coords.f { right: 2px; bottom: 1px; } .coords.r { left: 2px; top: 1px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
-#log { max-height: 140px; overflow-y: auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--muted); }
+#log { max-height: 120px; overflow-y: auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--muted); }
+#scrubrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#scrub { flex: 1; }
 details summary { cursor: pointer; font-weight: 600; }
 details p { margin: 6px 0; }
+textarea { width: 100%; min-height: 84px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; margin: 6px 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+footer { color: var(--muted); font-size: 0.82rem; margin-top: 18px; text-align: center; }
 </style>
 </head>
 <body>
@@ -72,27 +85,55 @@ details p { margin: 6px 0; }
         <option value="8">8×8</option><option value="10" selected>10×10</option>
       </select>
     </label>
-    <label>You play
-      <select id="side"><option value="0">White (moves first)</option><option value="1">Black</option></select>
+    <label>Mode
+      <select id="mode"><option value="pve">You vs bot</option><option value="pvp">Two players</option><option value="eve">Bot vs bot</option></select>
+    </label>
+    <label id="sidewrap">You play
+      <select id="side"><option value="0">White (first)</option><option value="1">Black</option></select>
     </label>
     <label>Bot level
-      <select id="level"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard (slow)</option></select>
+      <select id="level"><option value="easy">Easy</option><option value="medium" selected>Medium (0.7 s)</option><option value="hard">Hard (3 s)</option></select>
     </label>
+  </div>
+  <div class="controls">
     <button id="new" class="primary">New game</button>
     <button id="undo">Undo</button>
+    <button id="hint">Hint</button>
+    <button id="resign">Resign</button>
+    <button id="pause" hidden>Pause</button>
+    <label class="inline"><input type="checkbox" id="overlay"> Show territory</label>
+    <button id="theme" title="Toggle light and dark">Theme</button>
   </div>
   <div id="status" role="status" aria-live="polite"></div>
+  <div id="evalbar" title="Evaluation: white share of the position"><div class="w" id="evalw" style="width:50%"></div><div class="b"></div></div>
   <div class="boardwrap"><div id="board" aria-label="Amazons board"></div></div>
+  <div id="scrubrow">
+    <button id="rstart" title="Start of game">⏮</button>
+    <button id="rprev" title="Previous move">◀</button>
+    <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Replay position">
+    <button id="rnext" title="Next move">▶</button>
+    <button id="rend" title="Latest position">⏭</button>
+  </div>
   <div class="panel"><div id="log" aria-label="Move list"></div></div>
   <div class="panel">
     <details>
-      <summary>How to play</summary>
-      <p>On your turn, click one of your queens, then a highlighted square to move it, then a highlighted ring to shoot an arrow. The arrow burns that square for the rest of the game. Neither queens nor arrows can pass through burnt squares or other queens.</p>
-      <p>Click the selected queen again to cancel. The bot searches a few moves ahead using territory counts (who can reach each square first). Squares are named like chess: files a–j, ranks from 1 at the bottom.</p>
+      <summary>Save, load and share a game</summary>
+      <p>Moves are written as <code>from-to×arrow</code> in plain text, for example <code>d1-d4xd7</code>. Copy the text to save a game, or paste moves for the current board size and press Load.</p>
+      <textarea id="moves" spellcheck="false" aria-label="Move list text"></textarea>
+      <div class="row"><button id="copy">Copy</button><button id="load">Load moves</button></div>
     </details>
   </div>
+  <div class="panel">
+    <details>
+      <summary>How to play</summary>
+      <p>On your turn, click one of your queens, then a dotted square to move it, then a ringed square to shoot an arrow. The arrow burns that square for the rest of the game. Queens and arrows cannot pass through burnt squares or other queens.</p>
+      <p>Click the selected queen again to cancel. Squares are named like chess: files from a, ranks from 1 at the bottom. “Show territory” lightens squares White can reach first and darkens those Black reaches first. “Hint” asks the bot for a suggestion. Use the replay bar to step through the game.</p>
+      <p>The bot searches several moves ahead with iterative deepening, scoring positions by who reaches each square first (queen and king distance), so it plays quickly and sensibly but is not perfect.</p>
+    </details>
+  </div>
+  <footer>Runs entirely in your browser. No data leaves your device.</footer>
 </main>
-<script>
+<script id="engine-src">
 /*ENGINE*/
 </script>
 <script>
@@ -100,31 +141,64 @@ details p { margin: 6px 0; }
   const A = Amazons;
   const el = (id) => document.getElementById(id);
   const boardEl = el("board");
-  let pos, history, human, size, level, phase, selFrom, selTo, thinking, over, lastMove, gen = 0;
+  const BOT_DELAY = typeof globalThis.AMAZONS_BOT_DELAY === "number" ? globalThis.AMAZONS_BOT_DELAY : 500;
+  const KEY = "amazons.settings";
+  let pos, hist, size, mode, humanSide, level, phase, selFrom, selTo, thinking, over, lastMove, gen = 0;
+  let review = null, hint = null, paused = false, worker, resultText = "";
 
-  const name = (sq) => String.fromCharCode(97 + (sq % size)) + (Math.floor(sq / size) + 1);
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ size: el("size").value, mode: el("mode").value, side: el("side").value, level: el("level").value, overlay: el("overlay").checked, theme: saved.theme })); } catch (e) { /* storage unavailable */ } };
+  ["size", "mode", "side", "level"].forEach((id) => { if (saved[id] !== undefined) el(id).value = saved[id]; });
+  if (saved.overlay) el("overlay").checked = true;
+  const applyTheme = () => { const r = document.documentElement; if (saved.theme && r && r.setAttribute) r.setAttribute("data-theme", saved.theme); };
+  applyTheme();
+
+  const name = (sq) => A.squareName(sq, size);
   const fmtMove = (m) => `${name(m & 255)}–${name((m >> 8) & 255)}×${name((m >> 16) & 255)}`;
+  const isHuman = (turn) => mode === "pvp" || (mode === "pve" && turn === humanSide);
+  const sideName = (t) => (t === 0 ? "White" : "Black");
 
-  function setStatus(text, cls) {
-    const s = el("status");
-    s.textContent = text;
-    s.className = cls || "";
+  function setStatus(text, cls) { const s = el("status"); s.textContent = text; s.className = cls || ""; }
+
+  function yourMoveText() {
+    if (mode === "pvp") return `${sideName(pos.turn)} to move: pick a queen.`;
+    return "Your move: pick a queen.";
   }
+
+  function readSettings() {
+    size = parseInt(el("size").value, 10);
+    mode = el("mode").value;
+    humanSide = parseInt(el("side").value, 10);
+    level = el("level").value;
+    el("sidewrap").hidden = mode !== "pve";
+    el("pause").hidden = mode !== "eve";
+    el("resign").hidden = mode === "eve";
+    store();
+  }
+
+  function stopWorker() { if (worker) { try { worker.terminate(); } catch (e) { /* ignore */ } } worker = undefined; }
 
   function newGame() {
-    gen++;
-    size = parseInt(el("size").value, 10);
-    human = parseInt(el("side").value, 10);
-    level = el("level").value;
+    gen++; stopWorker();
+    readSettings();
     pos = A.initialPosition(size, size);
-    history = [{ pos, move: null }];
-    phase = "pick"; selFrom = selTo = null; thinking = false; over = false; lastMove = null;
+    hist = [{ pos, move: null }];
+    phase = "pick"; selFrom = selTo = null; thinking = false; over = false; lastMove = null; review = null; hint = null; paused = false;
+    el("pause").textContent = "Pause";
     render();
-    if (pos.turn !== human) botTurn(); else setStatus("Your move: pick a queen.");
+    proceed();
   }
 
-  function currentView() {
-    // while choosing an arrow, show the queen on its destination
+  /* Decide whose turn it is to act after any state change. */
+  function proceed() {
+    if (over) return;
+    if (isHuman(pos.turn)) { setStatus(yourMoveText()); render(); return; }
+    if (mode === "eve" && paused) { setStatus("Paused."); render(); return; }
+    botTurn();
+  }
+
+  function viewPos() {
+    if (review !== null) return hist[review].pos;
     if (phase !== "arrow") return pos;
     const v = pos.clone();
     v.cells[selFrom] = 0;
@@ -133,15 +207,20 @@ details p { margin: 6px 0; }
   }
 
   function render() {
-    const view = currentView();
+    const view = viewPos();
+    const live = review === null && !over && !thinking && isHuman(pos.turn);
     const pickable = new Set();
     let targets = new Set();
     let arrows = new Set();
-    if (!over && !thinking && pos.turn === human) {
-      if (phase === "pick") A.queenSquares(pos, human).forEach((q) => { if (A.queenTargets(pos, q).length) pickable.add(q); });
+    if (live) {
+      if (phase === "pick") A.queenSquares(pos, pos.turn).forEach((q) => { if (A.queenTargets(pos, q).length) pickable.add(q); });
       if (phase === "move") targets = new Set(A.queenTargets(pos, selFrom));
       if (phase === "arrow") arrows = new Set(A.arrowTargets(pos, selFrom, selTo));
     }
+    const terr = el("overlay").checked ? A.territory(view) : null;
+    const shownMove = review !== null ? hist[review].move : lastMove;
+    const lastSq = shownMove ? [shownMove & 255, (shownMove >> 8) & 255, (shownMove >> 16) & 255] : [];
+    const hintSq = hint ? [hint & 255, (hint >> 8) & 255, (hint >> 16) & 255] : [];
     boardEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
     boardEl.textContent = "";
     for (let r = size - 1; r >= 0; r--) {
@@ -151,10 +230,12 @@ details p { margin: 6px 0; }
         const v = view.cells[sq];
         let cls = "sq " + ((r + c) % 2 ? "light" : "dark");
         if (v === 3) cls += " burnt";
-        if (lastMove && [lastMove & 255, (lastMove >> 8) & 255, (lastMove >> 16) & 255].includes(sq)) cls += " last";
+        if (terr && terr[sq] === 1) cls += " tw";
+        if (terr && terr[sq] === -1) cls += " tb";
+        if (lastSq.includes(sq)) cls += " last";
+        if (hintSq.includes(sq)) cls += " hint";
         if (pickable.has(sq)) cls += " pick";
-        if (sq === selFrom && phase !== "pick") cls += " sel";
-        if (sq === selTo && phase === "arrow") cls += " sel";
+        if (live && (sq === selFrom && phase !== "pick" || sq === selTo && phase === "arrow")) cls += " sel";
         if (targets.has(sq)) cls += " target";
         if (arrows.has(sq)) cls += " arrowt";
         b.className = cls;
@@ -173,19 +254,27 @@ details p { margin: 6px 0; }
         boardEl.appendChild(b);
       }
     }
-    const log = el("log");
-    log.textContent = history.slice(1).map((h, i) => `${i + 1}. ${i % 2 === 0 ? "W" : "B"} ${fmtMove(h.move)}`).join("   ");
-    log.scrollTop = log.scrollHeight;
-    el("undo").disabled = thinking || history.length < 2;
+    el("log").textContent = hist.slice(1).map((h, i) => `${i + 1}. ${i % 2 === 0 ? "W" : "B"} ${fmtMove(h.move)}`).join("   ") + resultText;
+    el("moves").value = exportText();
+    const sc = el("scrub");
+    sc.max = String(hist.length - 1);
+    sc.value = String(review === null ? hist.length - 1 : review);
+    el("undo").disabled = thinking || hist.length < 2 || mode === "eve";
+    el("hint").disabled = thinking || over || review !== null || !isHuman(pos.turn);
+    el("resign").disabled = over || thinking && mode === "eve";
+    // evaluation bar from White's point of view
+    const ev = over ? (hist.length % 2 === 0 ? -99 : 99) : A.evaluate(view);
+    el("evalw").style.width = (50 + 50 * Math.tanh(ev / 25)).toFixed(1) + "%";
   }
 
   function onClick(sq) {
-    if (over || thinking || pos.turn !== human) return;
-    const mine = pos.cells[sq] === (human === 0 ? 1 : 2);
+    if (over || thinking || review !== null || !isHuman(pos.turn)) return;
+    const mine = pos.cells[sq] === (pos.turn === 0 ? 1 : 2);
+    hint = null;
     if (phase === "pick") {
       if (mine && A.queenTargets(pos, sq).length) { selFrom = sq; phase = "move"; setStatus("Choose where the queen moves."); }
     } else if (phase === "move") {
-      if (sq === selFrom) { phase = "pick"; selFrom = null; setStatus("Your move: pick a queen."); }
+      if (sq === selFrom) { phase = "pick"; selFrom = null; setStatus(yourMoveText()); }
       else if (mine && A.queenTargets(pos, sq).length) { selFrom = sq; }
       else if (A.queenTargets(pos, selFrom).includes(sq)) { selTo = sq; phase = "arrow"; setStatus("Now choose where to shoot the arrow."); }
     } else if (phase === "arrow") {
@@ -196,59 +285,184 @@ details p { margin: 6px 0; }
   }
 
   function commit(m) {
-    if (!A.isLegal(pos, m)) return;
+    if (!A.isLegal(pos, m)) return false;
     pos = A.apply(pos, m);
-    history.push({ pos, move: m });
-    lastMove = m; phase = "pick"; selFrom = selTo = null;
+    hist.push({ pos, move: m });
+    lastMove = m; phase = "pick"; selFrom = selTo = null; hint = null; review = null;
     afterMove();
+    return true;
+  }
+
+  function finish(loserTurn, why) {
+    over = true;
+    const winner = 1 - loserTurn;
+    let text, cls = "";
+    if (mode === "pve") {
+      const humanWon = winner === humanSide;
+      text = humanWon ? `You win: ${why}` : `You lose: ${why}`;
+      cls = humanWon ? "win" : "loss";
+    } else {
+      text = `${sideName(winner)} wins: ${why}`;
+    }
+    resultText = `   — ${text}`;
+    setStatus(text, cls);
+    render();
   }
 
   function afterMove() {
-    if (!A.hasMove(pos)) {
-      over = true;
-      const humanWon = pos.turn !== human;
-      setStatus(humanWon ? "You win: the bot has no legal move." : "You lose: you have no legal move.", humanWon ? "win" : "loss");
-      render();
-      return;
-    }
+    if (!A.hasMove(pos)) { finish(pos.turn, `${sideName(pos.turn)} has no legal move.`); return; }
+    resultText = "";
     render();
-    if (pos.turn !== human) botTurn(); else setStatus("Your move: pick a queen.");
+    proceed();
+  }
+
+  /* ---- bot: a background worker when available, otherwise the page thread ---- */
+
+  function getWorker() {
+    if (worker !== undefined) return worker;
+    try {
+      const src = document.getElementById("engine-src").textContent +
+        "\n;onmessage=(e)=>{const d=e.data;const p=new Amazons.Position(d.w,d.h,new Uint8Array(d.cells),d.turn);postMessage(Amazons.levelMove(p,d.level));};";
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    } catch (e) { worker = null; }
+    return worker;
+  }
+
+  function askBot(p, lvl) {
+    return new Promise((resolve) => {
+      const syncAsk = () => setTimeout(() => resolve(A.levelMove(p, lvl)), 30);
+      const w = typeof Worker === "undefined" ? null : getWorker();
+      if (!w) { syncAsk(); return; }
+      let done = false;
+      w.onmessage = (e) => { done = true; resolve(e.data); };
+      w.onerror = () => { if (done) return; done = true; worker = null; syncAsk(); };
+      w.postMessage({ w: p.w, h: p.h, cells: Array.from(p.cells), turn: p.turn, level: lvl });
+    });
   }
 
   function botTurn() {
     thinking = true;
     const token = gen;
-    setStatus("Bot is thinking…");
+    setStatus(mode === "eve" ? `${sideName(pos.turn)} bot is thinking…` : "Bot is thinking…");
     render();
-    setTimeout(() => {
+    askBot(pos, level).then((m) => {
       if (token !== gen) return;
-      const cfg = A.LEVELS[level];
-      const m = A.bestMove(pos, cfg.depth, cfg.k);
-      thinking = false;
-      pos = A.apply(pos, m);
-      history.push({ pos, move: m });
-      lastMove = m;
-      afterMove();
-    }, 40);
+      const go = () => {
+        if (token !== gen) return;
+        thinking = false;
+        if (!A.isLegal(pos, m)) { setStatus("Bot error: illegal move."); render(); return; }
+        pos = A.apply(pos, m);
+        hist.push({ pos, move: m });
+        lastMove = m; review = null;
+        afterMove();
+      };
+      if (mode === "eve") setTimeout(go, BOT_DELAY); else go();
+    });
   }
 
+  /* ---- buttons ---- */
+
   function undo() {
-    if (thinking || history.length < 2) return;
-    over = false;
-    history.pop();
-    while (history.length > 1 && history[history.length - 1].pos.turn !== human) history.pop();
-    pos = history[history.length - 1].pos;
-    const last = history[history.length - 1].move;
-    lastMove = last;
+    if (thinking || hist.length < 2 || mode === "eve") return;
+    over = false; resultText = "";
+    hist.pop();
+    while (mode === "pve" && hist.length > 1 && hist[hist.length - 1].pos.turn !== humanSide) hist.pop();
+    pos = hist[hist.length - 1].pos;
+    lastMove = hist[hist.length - 1].move;
+    phase = "pick"; selFrom = selTo = null; hint = null; review = null;
+    gen++; stopWorker();
+    render(); proceed();
+  }
+
+  function giveHint() {
+    if (thinking || over || !isHuman(pos.turn)) return;
+    const token = gen;
+    thinking = true; setStatus("Looking for a hint…"); render();
+    askBot(pos, "medium").then((m) => {
+      if (token !== gen) return;
+      thinking = false; hint = m;
+      setStatus(`Hint: ${fmtMove(m)}`);
+      render();
+    });
+  }
+
+  function resign() {
+    if (over) return;
+    gen++; stopWorker(); thinking = false;
+    const who = mode === "pve" ? humanSide : pos.turn;
+    over = true;
+    const winner = 1 - who;
+    const text = mode === "pve" ? "You resigned." : `${sideName(who)} resigned: ${sideName(winner)} wins.`;
+    resultText = `   — ${text}`;
+    setStatus(text, mode === "pve" ? "loss" : "");
+    render();
+  }
+
+  function togglePause() {
+    if (mode !== "eve" || over) return;
+    paused = !paused;
+    el("pause").textContent = paused ? "Resume" : "Pause";
+    if (!paused && !thinking) proceed(); else if (paused && !thinking) setStatus("Paused.");
+  }
+
+  function exportText() {
+    const lines = [];
+    for (let i = 1; i < hist.length; i += 2) {
+      const a = A.moveToString(hist[i].move, size);
+      const b = i + 1 < hist.length ? A.moveToString(hist[i + 1].move, size) : "";
+      lines.push(`${(i + 1) / 2}. ${a}${b ? " " + b : ""}`);
+    }
+    return lines.join("\n");
+  }
+
+  function loadMoves() {
+    const tokens = el("moves").value.split(/\s+/).filter((t) => t && !/^\d+\.$/.test(t));
+    let p = A.initialPosition(size, size);
+    const h = [{ pos: p, move: null }];
+    for (let i = 0; i < tokens.length; i++) {
+      const m = A.parseMove(tokens[i], size, size);
+      if (m < 0 || !A.isLegal(p, m)) { setStatus(`Cannot load: move ${i + 1} (“${tokens[i]}”) is not legal on a ${size}×${size} board.`, "loss"); return; }
+      p = A.apply(p, m);
+      h.push({ pos: p, move: m });
+    }
+    gen++; stopWorker();
+    hist = h; pos = p; thinking = false; over = false; resultText = ""; review = null; hint = null;
     phase = "pick"; selFrom = selTo = null;
-    if (pos.turn !== human) { botTurn(); return; }
-    setStatus("Your move: pick a queen.");
+    lastMove = h[h.length - 1].move;
+    if (!A.hasMove(pos)) { finish(pos.turn, `${sideName(pos.turn)} has no legal move.`); return; }
+    render(); proceed();
+  }
+
+  function copyMoves() {
+    const t = el("moves").value;
+    try { navigator.clipboard.writeText(t); setStatus("Move list copied."); } catch (e) { el("moves").select(); setStatus("Press Ctrl+C to copy the selected text."); }
+  }
+
+  function setReview(i) {
+    review = i >= hist.length - 1 ? null : Math.max(0, i);
     render();
   }
 
   el("new").addEventListener("click", newGame);
   el("undo").addEventListener("click", undo);
-  ["size", "side", "level"].forEach((id) => el(id).addEventListener("change", () => { if (id !== "level") newGame(); else level = el("level").value; }));
+  el("hint").addEventListener("click", giveHint);
+  el("resign").addEventListener("click", resign);
+  el("pause").addEventListener("click", togglePause);
+  el("copy").addEventListener("click", copyMoves);
+  el("load").addEventListener("click", loadMoves);
+  el("overlay").addEventListener("change", () => { store(); render(); });
+  el("level").addEventListener("change", () => { level = el("level").value; store(); });
+  ["size", "mode", "side"].forEach((id) => el(id).addEventListener("change", newGame));
+  el("scrub").addEventListener("input", () => setReview(parseInt(el("scrub").value, 10)));
+  el("rstart").addEventListener("click", () => setReview(0));
+  el("rprev").addEventListener("click", () => setReview((review === null ? hist.length - 1 : review) - 1));
+  el("rnext").addEventListener("click", () => setReview((review === null ? hist.length - 1 : review) + 1));
+  el("rend").addEventListener("click", () => setReview(hist.length - 1));
+  el("theme").addEventListener("click", () => {
+    const dark = saved.theme ? saved.theme === "dark" : !!(globalThis.matchMedia && globalThis.matchMedia("(prefers-color-scheme: dark)").matches);
+    saved.theme = dark ? "light" : "dark";
+    applyTheme(); store();
+  });
   newGame();
 })();
 </script>

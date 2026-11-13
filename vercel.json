@@ -1,0 +1,5 @@
+{
+  "buildCommand": "python3 web/build.py",
+  "outputDirectory": "docs",
+  "framework": null
+}

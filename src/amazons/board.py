@@ -220,3 +220,14 @@ def initial_position(width: int = 10, height: int = 10) -> Position:
         squares = [(row, col + dcol), (row + drow, col)]
         (white if i < 2 else black).extend(squares)
     return make_position(width, height, white, black)
+
+
+def square_name(sq: int, width: int) -> str:
+    """Chess-style square name: file letter from the left, rank from the bottom."""
+    return f"{chr(97 + sq % width)}{sq // width + 1}"
+
+
+def move_to_str(move: Move, width: int) -> str:
+    """Notation shared with the web client, e.g. 'd1-d4xd7'."""
+    frm, to, arrow = move
+    return f"{square_name(frm, width)}-{square_name(to, width)}x{square_name(arrow, width)}"
