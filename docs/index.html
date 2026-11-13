@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game of the Amazons</title>
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #f5f2ea; --fg: #1d1d1b; --muted: #6b6a63; --panel: #ffffff; --line: #d4cfc2;
+  --sq-a: #ecd9b5; --sq-b: #b98b5a; --burnt: #3a3532; --accent: #1f6feb;
+  --hi: rgba(31, 111, 235, 0.55); --last: rgba(235, 180, 31, 0.55);
+  --white-q: #fbfbf6; --black-q: #17171a; --ok: #1a7f37; --bad: #b42318;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614; --fg: #ecebe4; --muted: #a09f96; --panel: #22221f; --line: #3a3934;
+    --sq-a: #c9b48a; --sq-b: #8c6a45; --burnt: #0f0e0d; --accent: #58a6ff;
+    --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.55);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161614; --fg: #ecebe4; --muted: #a09f96; --panel: #22221f; --line: #3a3934;
+  --sq-a: #c9b48a; --sq-b: #8c6a45; --burnt: #0f0e0d; --accent: #58a6ff;
+  --hi: rgba(88, 166, 255, 0.6); --last: rgba(235, 190, 60, 0.55);
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 14px 32px; }
+h1 { font-size: 1.35rem; margin: 4px 0 2px; }
+.sub { color: var(--muted); margin: 0 0 12px; font-size: 0.92rem; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 10px; }
+label { display: flex; flex-direction: column; font-size: 0.78rem; color: var(--muted); gap: 2px; }
+select, button { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+button { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+#status { min-height: 1.6em; margin: 6px 0 8px; font-weight: 600; }
+#status.win { color: var(--ok); } #status.loss { color: var(--bad); }
+.boardwrap { display: flex; justify-content: center; }
+#board { display: grid; width: min(100%, 560px); aspect-ratio: 1; border: 2px solid var(--burnt); border-radius: 4px; touch-action: manipulation; }
+.sq { position: relative; border: 0; padding: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(14px, 5.2vw, 34px); line-height: 1; }
+.sq.light { background: var(--sq-a); } .sq.dark { background: var(--sq-b); }
+.sq.burnt { background: var(--burnt); color: #d3c9bd; }
+.sq.last::after { content: ""; position: absolute; inset: 0; background: var(--last); pointer-events: none; }
+.sq.pick { box-shadow: inset 0 0 0 3px var(--accent); }
+.sq.sel { box-shadow: inset 0 0 0 4px var(--accent); }
+.sq.target::before { content: ""; width: 26%; height: 26%; border-radius: 50%; background: var(--hi); position: absolute; }
+.sq.arrowt::before { content: ""; width: 34%; height: 34%; border: 3px solid var(--hi); border-radius: 50%; position: absolute; }
+.q-w { color: var(--white-q); text-shadow: 0 0 2px #000, 0 0 1px #000, 0 1px 0 #000; }
+.q-b { color: var(--black-q); text-shadow: 0 0 1px rgba(255,255,255,0.7); }
+.ghost { opacity: 0.55; }
+.coords { font-size: 0.62rem; position: absolute; color: rgba(0,0,0,0.55); pointer-events: none; }
+.coords.f { right: 2px; bottom: 1px; } .coords.r { left: 2px; top: 1px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+#log { max-height: 140px; overflow-y: auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--muted); }
+details summary { cursor: pointer; font-weight: 600; }
+details p { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game of the Amazons</h1>
+  <p class="sub">Two players, four queens each. Move a queen like a chess queen, then shoot an arrow. The player who cannot move loses.</p>
+  <div class="controls">
+    <label>Board
+      <select id="size">
+        <option value="4">4×4</option><option value="5">5×5</option><option value="6">6×6</option>
+        <option value="8">8×8</option><option value="10" selected>10×10</option>
+      </select>
+    </label>
+    <label>You play
+      <select id="side"><option value="0">White (moves first)</option><option value="1">Black</option></select>
+    </label>
+    <label>Bot level
+      <select id="level"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard (slow)</option></select>
+    </label>
+    <button id="new" class="primary">New game</button>
+    <button id="undo">Undo</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="boardwrap"><div id="board" aria-label="Amazons board"></div></div>
+  <div class="panel"><div id="log" aria-label="Move list"></div></div>
+  <div class="panel">
+    <details>
+      <summary>How to play</summary>
+      <p>On your turn, click one of your queens, then a highlighted square to move it, then a highlighted ring to shoot an arrow. The arrow burns that square for the rest of the game. Neither queens nor arrows can pass through burnt squares or other queens.</p>
+      <p>Click the selected queen again to cancel. The bot searches a few moves ahead using territory counts (who can reach each square first). Squares are named like chess: files a–j, ranks from 1 at the bottom.</p>
+    </details>
+  </div>
+</main>
+<script>
+/* Game of the Amazons: rules engine, evaluation and alpha-beta bot.
+ * Mirrors src/amazons/board.py (rules, start layouts) and a subset of
+ * src/amazons/bot (queen/king distance territory, guard term, phase weights).
+ * Cells: 0 empty, 1 white queen, 2 black queen, 3 arrow. Row 0 is the bottom rank.
+ */
+const Amazons = (() => {
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const WHITE = 0;
+  const BLACK = 1;
+  const QUEEN = [1, 2]; // cell value of each side's queens
+  const ARROW = 3;
+
+  class Position {
+    constructor(w, h, cells, turn) {
+      this.w = w;
+      this.h = h;
+      this.cells = cells;
+      this.turn = turn;
+    }
+    clone() {
+      return new Position(this.w, this.h, this.cells.slice(), this.turn);
+    }
+    signature() {
+      return Array.from(this.cells).join("");
+    }
+  }
+
+  function initialPosition(w, h) {
+    const cells = new Uint8Array(w * h);
+    const put = (r, c, v) => { cells[r * w + c] = v; };
+    if (w === 10 && h === 10) {
+      [[3, 0], [0, 3], [0, 6], [3, 9]].forEach(([r, c]) => put(r, c, 1));
+      [[6, 0], [9, 3], [9, 6], [6, 9]].forEach(([r, c]) => put(r, c, 2));
+    } else {
+      const corners = [[0, 0, 1, 1], [0, w - 1, 1, -1], [h - 1, 0, -1, 1], [h - 1, w - 1, -1, -1]];
+      corners.forEach(([row, col, dr, dc], i) => {
+        const v = i < 2 ? 1 : 2;
+        put(row, col + dc, v);
+        put(row + dr, col, v);
+      });
+    }
+    return new Position(w, h, cells, WHITE);
+  }
+
+  /* Squares reachable by sliding from sq; the square `vacated` counts as empty. */
+  function slide(pos, sq, vacated) {
+    const { w, h, cells } = pos;
+    const out = [];
+    const r0 = Math.floor(sq / w);
+    const c0 = sq % w;
+    for (const [dr, dc] of DIRS) {
+      let r = r0 + dr;
+      let c = c0 + dc;
+      while (r >= 0 && r < h && c >= 0 && c < w) {
+        const s = r * w + c;
+        if (cells[s] !== 0 && s !== vacated) break;
+        out.push(s);
+        r += dr;
+        c += dc;
+      }
+    }
+    return out;
+  }
+
+  function queenSquares(pos, side) {
+    const out = [];
+    for (let i = 0; i < pos.cells.length; i++) if (pos.cells[i] === QUEEN[side]) out.push(i);
+    return out;
+  }
+
+  /* Legal moves for the side to move, packed as from | to << 8 | arrow << 16. */
+  function moves(pos) {
+    const out = [];
+    const q = QUEEN[pos.turn];
+    for (const from of queenSquares(pos, pos.turn)) {
+      for (const to of slide(pos, from, -1)) {
+        pos.cells[from] = 0;
+        pos.cells[to] = q;
+        for (const arrow of slide(pos, to, -1)) out.push(from | (to << 8) | (arrow << 16));
+        pos.cells[to] = 0;
+        pos.cells[from] = q;
+      }
+    }
+    return out;
+  }
+
+  function hasMove(pos) {
+    for (const from of queenSquares(pos, pos.turn)) if (slide(pos, from, -1).length) return true;
+    return false;
+  }
+
+  function apply(pos, m) {
+    const from = m & 255;
+    const to = (m >> 8) & 255;
+    const arrow = (m >> 16) & 255;
+    const next = pos.clone();
+    next.cells[from] = 0;
+    next.cells[to] = QUEEN[pos.turn];
+    next.cells[arrow] = ARROW;
+    next.turn = 1 - pos.turn;
+    return next;
+  }
+
+  /* Destinations for one queen, and arrow targets after a queen move (for the UI). */
+  function queenTargets(pos, from) {
+    return slide(pos, from, -1);
+  }
+  function arrowTargets(pos, from, to) {
+    const t = pos.clone();
+    t.cells[from] = 0;
+    t.cells[to] = QUEEN[pos.turn];
+    return slide(t, to, -1);
+  }
+
+  function isLegal(pos, m) {
+    const from = m & 255;
+    const to = (m >> 8) & 255;
+    const arrow = (m >> 16) & 255;
+    if (pos.cells[from] !== QUEEN[pos.turn]) return false;
+    if (!queenTargets(pos, from).includes(to)) return false;
+    return arrowTargets(pos, from, to).includes(arrow);
+  }
+
+  /* ---- evaluation: positive favours White ---- */
+
+  function queenDistances(pos, side) {
+    const { w, h, cells } = pos;
+    const n = w * h;
+    const dist = new Int16Array(n).fill(99);
+    let frontier = queenSquares(pos, side);
+    frontier.forEach((s) => { dist[s] = 0; });
+    let d = 0;
+    while (frontier.length) {
+      d++;
+      const next = [];
+      for (const sq of frontier) {
+        const r0 = Math.floor(sq / w);
+        const c0 = sq % w;
+        for (const [dr, dc] of DIRS) {
+          let r = r0 + dr;
+          let c = c0 + dc;
+          while (r >= 0 && r < h && c >= 0 && c < w) {
+            const s = r * w + c;
+            if (cells[s] === ARROW) break; // queens do not block distance
+            if (dist[s] === 99) { dist[s] = d; next.push(s); }
+            r += dr;
+            c += dc;
+          }
+        }
+      }
+      frontier = next;
+    }
+    return dist;
+  }
+
+  function kingDistances(pos, side) {
+    const { w, h, cells } = pos;
+    const dist = new Int16Array(w * h).fill(99);
+    let frontier = queenSquares(pos, side);
+    frontier.forEach((s) => { dist[s] = 0; });
+    let d = 0;
+    while (frontier.length) {
+      d++;
+      const next = [];
+      for (const sq of frontier) {
+        const r0 = Math.floor(sq / w);
+        const c0 = sq % w;
+        for (const [dr, dc] of DIRS) {
+          const r = r0 + dr;
+          const c = c0 + dc;
+          if (r < 0 || r >= h || c < 0 || c >= w) continue;
+          const s = r * w + c;
+          if (cells[s] !== ARROW && dist[s] === 99) { dist[s] = d; next.push(s); }
+        }
+      }
+      frontier = next;
+    }
+    return dist;
+  }
+
+  function evaluate(pos) {
+    const n = pos.w * pos.h;
+    let arrows = 0;
+    for (let i = 0; i < n; i++) if (pos.cells[i] === ARROW) arrows++;
+    const phase = arrows / n;
+    const tempo = pos.turn === WHITE ? 0.25 : -0.25;
+    const qw = queenDistances(pos, WHITE);
+    const qb = queenDistances(pos, BLACK);
+    const kw = kingDistances(pos, WHITE);
+    const kb = kingDistances(pos, BLACK);
+    let t1 = 0, c1 = 0, t2 = 0, c2 = 0, guard = 0;
+    for (let s = 0; s < n; s++) {
+      if (pos.cells[s] !== 0) continue;
+      const a = qw[s], b = qb[s];
+      t1 += a < b ? 1 : b < a ? -1 : tempo;
+      c1 += Math.pow(2, -a) - Math.pow(2, -b);
+      const ka = kw[s], kb2 = kb[s];
+      t2 += ka < kb2 ? 1 : kb2 < ka ? -1 : tempo;
+      c2 += Math.max(-1, Math.min(1, (kb2 - ka) / 6));
+      guard += (a === 1 && b > 1 ? 1 : 0) - (b === 1 && a > 1 ? 1 : 0);
+    }
+    const early = 1 - 0.7 * phase;
+    const late = 0.1 + 0.9 * phase;
+    return late * (t1 + t2) + early * (2 * c1 + c2) + 0.15 * guard;
+  }
+
+  /* ---- search ---- */
+
+  const WIN = 1e6;
+
+  function staticFor(pos) {
+    const v = evaluate(pos);
+    return pos.turn === WHITE ? v : -v;
+  }
+
+  function ordered(pos, k, rng) {
+    const ms = moves(pos);
+    if (k === null || ms.length <= k) return ms;
+    const scored = ms.map((m) => [-staticFor(apply(pos, m)) + rng() * 1e-6, m]);
+    scored.sort((x, y) => y[0] - x[0]);
+    return scored.slice(0, k).map((x) => x[1]);
+  }
+
+  function negamax(pos, depth, alpha, beta, ply, k, rng) {
+    if (!hasMove(pos)) return -WIN + ply;
+    if (depth === 0) return staticFor(pos);
+    let best = -Infinity;
+    for (const m of ordered(pos, k, rng)) {
+      const v = -negamax(apply(pos, m), depth - 1, -beta, -alpha, ply + 1, k, rng);
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  function bestMove(pos, depth, k, rng = Math.random) {
+    const cand = ordered(pos, k, rng);
+    let best = cand[0];
+    let bestV = -Infinity;
+    let alpha = -Infinity;
+    for (const m of cand) {
+      const v = -negamax(apply(pos, m), depth - 1, -Infinity, -alpha, 1, k, rng);
+      if (v > bestV) { bestV = v; best = m; }
+      if (v > alpha) alpha = v;
+    }
+    return best;
+  }
+
+  const LEVELS = {
+    easy: { depth: 1, k: 1 },
+    medium: { depth: 2, k: 6 },
+    hard: { depth: 3, k: 5 },
+  };
+
+  return {
+    WHITE, BLACK, ARROW, Position, initialPosition, moves, hasMove, apply, isLegal,
+    queenTargets, arrowTargets, queenSquares, evaluate, bestMove, LEVELS,
+  };
+})();
+
+if (typeof module !== "undefined") module.exports = Amazons;
+
+</script>
+<script>
+(() => {
+  const A = Amazons;
+  const el = (id) => document.getElementById(id);
+  const boardEl = el("board");
+  let pos, history, human, size, level, phase, selFrom, selTo, thinking, over, lastMove, gen = 0;
+
+  const name = (sq) => String.fromCharCode(97 + (sq % size)) + (Math.floor(sq / size) + 1);
+  const fmtMove = (m) => `${name(m & 255)}–${name((m >> 8) & 255)}×${name((m >> 16) & 255)}`;
+
+  function setStatus(text, cls) {
+    const s = el("status");
+    s.textContent = text;
+    s.className = cls || "";
+  }
+
+  function newGame() {
+    gen++;
+    size = parseInt(el("size").value, 10);
+    human = parseInt(el("side").value, 10);
+    level = el("level").value;
+    pos = A.initialPosition(size, size);
+    history = [{ pos, move: null }];
+    phase = "pick"; selFrom = selTo = null; thinking = false; over = false; lastMove = null;
+    render();
+    if (pos.turn !== human) botTurn(); else setStatus("Your move: pick a queen.");
+  }
+
+  function currentView() {
+    // while choosing an arrow, show the queen on its destination
+    if (phase !== "arrow") return pos;
+    const v = pos.clone();
+    v.cells[selFrom] = 0;
+    v.cells[selTo] = pos.turn === 0 ? 1 : 2;
+    return v;
+  }
+
+  function render() {
+    const view = currentView();
+    const pickable = new Set();
+    let targets = new Set();
+    let arrows = new Set();
+    if (!over && !thinking && pos.turn === human) {
+      if (phase === "pick") A.queenSquares(pos, human).forEach((q) => { if (A.queenTargets(pos, q).length) pickable.add(q); });
+      if (phase === "move") targets = new Set(A.queenTargets(pos, selFrom));
+      if (phase === "arrow") arrows = new Set(A.arrowTargets(pos, selFrom, selTo));
+    }
+    boardEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    boardEl.textContent = "";
+    for (let r = size - 1; r >= 0; r--) {
+      for (let c = 0; c < size; c++) {
+        const sq = r * size + c;
+        const b = document.createElement("button");
+        const v = view.cells[sq];
+        let cls = "sq " + ((r + c) % 2 ? "light" : "dark");
+        if (v === 3) cls += " burnt";
+        if (lastMove && [lastMove & 255, (lastMove >> 8) & 255, (lastMove >> 16) & 255].includes(sq)) cls += " last";
+        if (pickable.has(sq)) cls += " pick";
+        if (sq === selFrom && phase !== "pick") cls += " sel";
+        if (sq === selTo && phase === "arrow") cls += " sel";
+        if (targets.has(sq)) cls += " target";
+        if (arrows.has(sq)) cls += " arrowt";
+        b.className = cls;
+        b.setAttribute("aria-label", `${name(sq)} ${["empty", "white queen", "black queen", "burnt"][v]}`);
+        if (v === 1 || v === 2) {
+          const s = document.createElement("span");
+          s.className = v === 1 ? "q-w" : "q-b";
+          s.textContent = "♛";
+          b.appendChild(s);
+        } else if (v === 3) {
+          b.textContent = "✕";
+        }
+        if (r === 0) { const f = document.createElement("i"); f.className = "coords f"; f.textContent = String.fromCharCode(97 + c); b.appendChild(f); }
+        if (c === 0) { const f = document.createElement("i"); f.className = "coords r"; f.textContent = String(r + 1); b.appendChild(f); }
+        b.addEventListener("click", () => onClick(sq));
+        boardEl.appendChild(b);
+      }
+    }
+    const log = el("log");
+    log.textContent = history.slice(1).map((h, i) => `${i + 1}. ${i % 2 === 0 ? "W" : "B"} ${fmtMove(h.move)}`).join("   ");
+    log.scrollTop = log.scrollHeight;
+    el("undo").disabled = thinking || history.length < 2;
+  }
+
+  function onClick(sq) {
+    if (over || thinking || pos.turn !== human) return;
+    const mine = pos.cells[sq] === (human === 0 ? 1 : 2);
+    if (phase === "pick") {
+      if (mine && A.queenTargets(pos, sq).length) { selFrom = sq; phase = "move"; setStatus("Choose where the queen moves."); }
+    } else if (phase === "move") {
+      if (sq === selFrom) { phase = "pick"; selFrom = null; setStatus("Your move: pick a queen."); }
+      else if (mine && A.queenTargets(pos, sq).length) { selFrom = sq; }
+      else if (A.queenTargets(pos, selFrom).includes(sq)) { selTo = sq; phase = "arrow"; setStatus("Now choose where to shoot the arrow."); }
+    } else if (phase === "arrow") {
+      if (sq === selTo) { phase = "move"; selTo = null; setStatus("Choose where the queen moves."); }
+      else if (A.arrowTargets(pos, selFrom, selTo).includes(sq)) { commit(selFrom | (selTo << 8) | (sq << 16)); return; }
+    }
+    render();
+  }
+
+  function commit(m) {
+    if (!A.isLegal(pos, m)) return;
+    pos = A.apply(pos, m);
+    history.push({ pos, move: m });
+    lastMove = m; phase = "pick"; selFrom = selTo = null;
+    afterMove();
+  }
+
+  function afterMove() {
+    if (!A.hasMove(pos)) {
+      over = true;
+      const humanWon = pos.turn !== human;
+      setStatus(humanWon ? "You win: the bot has no legal move." : "You lose: you have no legal move.", humanWon ? "win" : "loss");
+      render();
+      return;
+    }
+    render();
+    if (pos.turn !== human) botTurn(); else setStatus("Your move: pick a queen.");
+  }
+
+  function botTurn() {
+    thinking = true;
+    const token = gen;
+    setStatus("Bot is thinking…");
+    render();
+    setTimeout(() => {
+      if (token !== gen) return;
+      const cfg = A.LEVELS[level];
+      const m = A.bestMove(pos, cfg.depth, cfg.k);
+      thinking = false;
+      pos = A.apply(pos, m);
+      history.push({ pos, move: m });
+      lastMove = m;
+      afterMove();
+    }, 40);
+  }
+
+  function undo() {
+    if (thinking || history.length < 2) return;
+    over = false;
+    history.pop();
+    while (history.length > 1 && history[history.length - 1].pos.turn !== human) history.pop();
+    pos = history[history.length - 1].pos;
+    const last = history[history.length - 1].move;
+    lastMove = last;
+    phase = "pick"; selFrom = selTo = null;
+    if (pos.turn !== human) { botTurn(); return; }
+    setStatus("Your move: pick a queen.");
+    render();
+  }
+
+  el("new").addEventListener("click", newGame);
+  el("undo").addEventListener("click", undo);
+  ["size", "side", "level"].forEach((id) => el(id).addEventListener("change", () => { if (id !== "level") newGame(); else level = el("level").value; }));
+  newGame();
+})();
+</script>
+</body>
+</html>
