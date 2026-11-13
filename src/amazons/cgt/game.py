@@ -7,6 +7,7 @@ Left moves first for the 'L' options; in Amazons Left = White.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import cache
 
 
@@ -99,7 +100,9 @@ def _simplify(left: list[Game], right: list[Game]) -> Game:
     return _intern(left, right)
 
 
-def _undominated(opts: tuple[Game, ...], dominated_by: callable) -> tuple[Game, ...]:  # type: ignore[valid-type]
+def _undominated(
+    opts: tuple[Game, ...], dominated_by: Callable[[Game, Game], bool]
+) -> tuple[Game, ...]:
     """Keep options not dominated by another (one representative of equals).
 
     dominated_by(a, b) is True when a is no better than b for the mover.

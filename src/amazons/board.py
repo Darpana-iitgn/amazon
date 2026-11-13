@@ -231,3 +231,24 @@ def move_to_str(move: Move, width: int) -> str:
     """Notation shared with the web client, e.g. 'd1-d4xd7'."""
     frm, to, arrow = move
     return f"{square_name(frm, width)}-{square_name(to, width)}x{square_name(arrow, width)}"
+
+
+def parse_board(text: str, turn: int = WHITE) -> Position:
+    """Inverse of Position.render(): rows top to bottom; W white, B black, # arrow, . empty."""
+    rows = [line.split() for line in text.strip().splitlines() if line.strip()]
+    height, width = len(rows), len(rows[0])
+    if any(len(r) != width for r in rows):
+        raise ValueError("rows have different lengths")
+    white = black = arrows = 0
+    for i, row in enumerate(rows):
+        for col, ch in enumerate(row):
+            bit = 1 << ((height - 1 - i) * width + col)
+            if ch == "W":
+                white |= bit
+            elif ch == "B":
+                black |= bit
+            elif ch == "#":
+                arrows |= bit
+            elif ch != ".":
+                raise ValueError(f"unknown cell {ch!r}")
+    return Position(white, black, arrows, turn, width, height)
