@@ -4,7 +4,7 @@ const path = require("path");
 
 function makeEl(tag) {
   const el = {
-    tag, children: [], handlers: {}, value: "", className: "", style: {}, attrs: {}, _text: "",
+    tag, children: [], handlers: {}, value: "", className: "", style: { setProperty() {} }, attrs: {}, _text: "",
     scrollTop: 0, scrollHeight: 0, disabled: false, hidden: false, checked: false, max: "0",
     appendChild(c) { this.children.push(c); return c; },
     setAttribute(k, v) { this.attrs[k] = v; },
