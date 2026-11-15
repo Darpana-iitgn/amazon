@@ -125,7 +125,7 @@ const Amazons = (() => {
    * Same formulas and parameters as src/amazons/bot/evaluate.py (checked numerically in
    * tests/test_web_parity.py). Positive values favour White. Arrows and amazons block distances. */
 
-  const P = { kappa: 0.1, f1Scale: 10, splitT2: 0.4, splitC1: 0.3, splitC2: 0.3, malusMax: 12, malusW: 5, malusDecay: 3 };
+  const P = { kappa: 0.1, f1PerCell: 0.085, splitT2: 0.4, splitC1: 0.3, splitC2: 0.3, malusPerCell: 0.12, malusW: 5, malusDecay: 3 };
 
   function queenDistances(pos, side) {
     const dist = new Array(pos.cells.length).fill(Infinity);
@@ -195,8 +195,8 @@ const Amazons = (() => {
     if (m === Infinity) return 1;
     return Math.max(-1, Math.min(1, (m - n) / 6));
   }
-  function malus(w, alpha) {
-    const base = P.malusMax * w / (w + P.malusW);
+  function malus(w, alpha, cells) {
+    const base = P.malusPerCell * cells * w / (w + P.malusW);
     return alpha <= 0 ? base : 0.9 * Math.exp(-alpha / P.malusDecay) * base;
   }
   function amazonMobility(pos, sq, otherDist) {
@@ -224,12 +224,13 @@ const Amazons = (() => {
       c2 += localC2(k1[a], k2[a]);
       if (q1[a] !== Infinity && q2[a] !== Infinity) w += Math.pow(2, -Math.abs(q1[a] - q2[a]));
     }
-    const f1 = 1 / (1 + w / P.f1Scale);
+    const cells = pos.cells.length;
+    const f1 = 1 / (1 + w / (P.f1PerCell * cells));
     const r = 1 - f1;
     const t = f1 * t1 + r * P.splitC1 * c1 + r * P.splitC2 * c2 + r * P.splitT2 * t2;
     let m = 0;
-    for (const sq of queenSquares(pos, BLACK)) m += malus(w, amazonMobility(pos, sq, q1));
-    for (const sq of queenSquares(pos, WHITE)) m -= malus(w, amazonMobility(pos, sq, q2));
+    for (const sq of queenSquares(pos, BLACK)) m += malus(w, amazonMobility(pos, sq, q1), cells);
+    for (const sq of queenSquares(pos, WHITE)) m -= malus(w, amazonMobility(pos, sq, q2), cells);
     return t + m;
   }
 

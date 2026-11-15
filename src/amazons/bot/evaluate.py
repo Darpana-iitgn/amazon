@@ -39,13 +39,14 @@ class EvalParams:
     """Free choices left open by the paper."""
 
     kappa: float = 0.1  # |kappa|, paper: <= 1/5, tested with 0.1
-    f1_scale: float = 10.0  # f1(w) = 1 / (1 + w / f1_scale): decreasing, f1(0) = 1
+    # Scales are per board cell so one setting suits every board size. Calibrated by
+    # self-play on 6x6 (the paper's "malus of at least 10" refers to the 10x10 opening:
+    # 0.12 * 100 cells = 12). A flat 12 on 6x6 lost to plain t1 by 2-14.
+    f1_per_cell: float = 0.085  # f1(w) = 1 / (1 + w / (f1_per_cell * cells)), f1(0) = 1
     split_t2: float = 0.4  # remaining weight 1 - f1 is shared between t2, c1, c2
     split_c1: float = 0.3
     split_c2: float = 0.3
-    malus_max: float = (
-        12.0  # f(w, 0) tends to this value as w grows (>= 10 at the start)
-    )
+    malus_per_cell: float = 0.12  # f(w, 0) tends to malus_per_cell * cells as w grows
     malus_w: float = 5.0  # f(w, y) grows like w / (w + malus_w)
     malus_decay: float = 3.0  # f(w, y>0) = 0.9 exp(-y / decay) * f(w, 0)
 
@@ -93,20 +94,20 @@ def local_c2(n: float, m: float) -> float:
     return max(-1.0, min(1.0, (m - n) / 6.0))
 
 
-def f1(w: float, p: EvalParams) -> float:
-    return 1.0 / (1.0 + w / p.f1_scale)
+def f1(w: float, p: EvalParams, cells: int) -> float:
+    return 1.0 / (1.0 + w / (p.f1_per_cell * cells))
 
 
-def weights(w: float, p: EvalParams) -> tuple[float, float, float, float]:
+def weights(w: float, p: EvalParams, cells: int) -> tuple[float, float, float, float]:
     """(f1, f2, f3, f4): partition of 1 with f1 decreasing and f1(0) = 1."""
-    a = f1(w, p)
+    a = f1(w, p, cells)
     r = 1.0 - a
     return a, r * p.split_c1, r * p.split_c2, r * p.split_t2
 
 
-def malus(w: float, alpha: float, p: EvalParams) -> float:
+def malus(w: float, alpha: float, p: EvalParams, cells: int) -> float:
     """f(w, alpha) >= 0: f(0, y) = 0, increasing in w, decreasing in alpha, 2 f(w,5) < f(w,0)."""
-    base = p.malus_max * w / (w + p.malus_w)
+    base = p.malus_per_cell * cells * w / (w + p.malus_w)
     if alpha <= 0:
         return base
     return 0.9 * math.exp(-alpha / p.malus_decay) * base
@@ -224,7 +225,8 @@ def evaluate_components(
         c2 += local_c2(k1[a], k2[a])
         if q1[a] != INF and q2[a] != INF:
             w += 2.0 ** -abs(q1[a] - q2[a])
-    f = weights(w, p) if cfg.use_phase else (0.25, 0.25, 0.25, 0.25)
+    cells = pos.width * pos.height
+    f = weights(w, p, cells) if cfg.use_phase else (0.25, 0.25, 0.25, 0.25)
     t = 0.0
     if cfg.use_queen and cfg.use_king:
         t = f[0] * t1 + f[1] * c1 + f[2] * c2 + f[3] * t2
@@ -235,9 +237,9 @@ def evaluate_components(
     m = 0.0
     if cfg.use_mobility:
         for sq in bits(pos.black):
-            m += malus(w, amazon_mobility(pos, sq, q1), p)
+            m += malus(w, amazon_mobility(pos, sq, q1), p, cells)
         for sq in bits(pos.white):
-            m -= malus(w, amazon_mobility(pos, sq, q2), p)
+            m -= malus(w, amazon_mobility(pos, sq, q2), p, cells)
     return {
         "t1": t1,
         "t2": t2,

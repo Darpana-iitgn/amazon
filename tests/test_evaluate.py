@@ -46,27 +46,27 @@ def test_weights_are_a_partition_of_one_with_f1_decreasing() -> None:
     p = EvalParams()
     prev = 2.0
     for w in [0.0, 0.5, 1, 3, 10, 40, 200]:
-        f = weights(w, p)
+        f = weights(w, p, 100)
         assert all(x >= 0 for x in f) and abs(sum(f) - 1) < 1e-12
         assert f[0] < prev  # monotonically decreasing
         prev = f[0]
-    assert weights(0.0, p)[0] == 1.0  # f1(0) = 1
+    assert weights(0.0, p, 100)[0] == 1.0  # f1(0) = 1
 
 
 def test_malus_properties_from_section_4() -> None:
     p = EvalParams()
     for y in [0, 1, 5, 20]:
-        assert malus(0.0, y, p) == 0  # f(0, y) = 0
+        assert malus(0.0, y, p, 100) == 0  # f(0, y) = 0
     for y in [0, 2, 7]:
         assert (
-            malus(10, y, p) <= malus(20, y, p) <= malus(50, y, p)
+            malus(10, y, p, 100) <= malus(20, y, p, 100) <= malus(50, y, p, 100)
         )  # non-decreasing in w
     for w in [1, 5, 20, 60]:
-        ys = [malus(w, y, p) for y in [0, 1, 2, 5, 10, 30]]
+        ys = [malus(w, y, p, 100) for y in [0, 1, 2, 5, 10, 30]]
         assert ys == sorted(ys, reverse=True)  # non-increasing in alpha
-        assert 2 * malus(w, 5, p) < malus(w, 0, p)  # 2 f(w, 5) < f(w, 0)
+        assert 2 * malus(w, 5, p, 100) < malus(w, 0, p, 100)  # 2 f(w, 5) < f(w, 0)
     assert (
-        malus(60, 0, p) >= 10
+        malus(60, 0, p, 100) >= 10
     )  # "a malus of at least 10 points" at the start of a 10x10 game
 
 

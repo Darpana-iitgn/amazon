@@ -128,7 +128,7 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 18px; text-align: 
       <summary>How to play</summary>
       <p>On your turn, click one of your queens, then a dotted square to move it, then a ringed square to shoot an arrow. The arrow burns that square for the rest of the game. Queens and arrows cannot pass through burnt squares or other queens.</p>
       <p>Click the selected queen again to cancel. Squares are named like chess: files from a, ranks from 1 at the bottom. “Show territory” lightens squares White can reach first and darkens those Black reaches first. “Hint” asks the bot for a suggestion. Use the replay bar to step through the game.</p>
-      <p>The bot searches several moves ahead with iterative deepening, scoring positions by who reaches each square first (queen and king distance), so it plays quickly and sensibly but is not perfect.</p>
+      <p>The bot searches several moves ahead with iterative deepening, scoring positions with an evaluation after Lieberum’s AMAZONG (who reaches each square first by queen and king moves, plus a penalty for enclosed amazons), so it plays sensibly but is not perfect.</p>
     </details>
   </div>
   <footer>Runs entirely in your browser. No data leaves your device.</footer>

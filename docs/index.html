@@ -128,7 +128,7 @@ footer { color: var(--muted); font-size: 0.82rem; margin-top: 18px; text-align: 
       <summary>How to play</summary>
       <p>On your turn, click one of your queens, then a dotted square to move it, then a ringed square to shoot an arrow. The arrow burns that square for the rest of the game. Queens and arrows cannot pass through burnt squares or other queens.</p>
       <p>Click the selected queen again to cancel. Squares are named like chess: files from a, ranks from 1 at the bottom. “Show territory” lightens squares White can reach first and darkens those Black reaches first. “Hint” asks the bot for a suggestion. Use the replay bar to step through the game.</p>
-      <p>The bot searches several moves ahead with iterative deepening, scoring positions by who reaches each square first (queen and king distance), so it plays quickly and sensibly but is not perfect.</p>
+      <p>The bot searches several moves ahead with iterative deepening, scoring positions with an evaluation after Lieberum’s AMAZONG (who reaches each square first by queen and king moves, plus a penalty for enclosed amazons), so it plays sensibly but is not perfect.</p>
     </details>
   </div>
   <footer>Runs entirely in your browser. No data leaves your device.</footer>
@@ -261,7 +261,7 @@ const Amazons = (() => {
    * Same formulas and parameters as src/amazons/bot/evaluate.py (checked numerically in
    * tests/test_web_parity.py). Positive values favour White. Arrows and amazons block distances. */
 
-  const P = { kappa: 0.1, f1Scale: 10, splitT2: 0.4, splitC1: 0.3, splitC2: 0.3, malusMax: 12, malusW: 5, malusDecay: 3 };
+  const P = { kappa: 0.1, f1PerCell: 0.085, splitT2: 0.4, splitC1: 0.3, splitC2: 0.3, malusPerCell: 0.12, malusW: 5, malusDecay: 3 };
 
   function queenDistances(pos, side) {
     const dist = new Array(pos.cells.length).fill(Infinity);
@@ -331,8 +331,8 @@ const Amazons = (() => {
     if (m === Infinity) return 1;
     return Math.max(-1, Math.min(1, (m - n) / 6));
   }
-  function malus(w, alpha) {
-    const base = P.malusMax * w / (w + P.malusW);
+  function malus(w, alpha, cells) {
+    const base = P.malusPerCell * cells * w / (w + P.malusW);
     return alpha <= 0 ? base : 0.9 * Math.exp(-alpha / P.malusDecay) * base;
   }
   function amazonMobility(pos, sq, otherDist) {
@@ -360,12 +360,13 @@ const Amazons = (() => {
       c2 += localC2(k1[a], k2[a]);
       if (q1[a] !== Infinity && q2[a] !== Infinity) w += Math.pow(2, -Math.abs(q1[a] - q2[a]));
     }
-    const f1 = 1 / (1 + w / P.f1Scale);
+    const cells = pos.cells.length;
+    const f1 = 1 / (1 + w / (P.f1PerCell * cells));
     const r = 1 - f1;
     const t = f1 * t1 + r * P.splitC1 * c1 + r * P.splitC2 * c2 + r * P.splitT2 * t2;
     let m = 0;
-    for (const sq of queenSquares(pos, BLACK)) m += malus(w, amazonMobility(pos, sq, q1));
-    for (const sq of queenSquares(pos, WHITE)) m -= malus(w, amazonMobility(pos, sq, q2));
+    for (const sq of queenSquares(pos, BLACK)) m += malus(w, amazonMobility(pos, sq, q1), cells);
+    for (const sq of queenSquares(pos, WHITE)) m -= malus(w, amazonMobility(pos, sq, q2), cells);
     return t + m;
   }
 
