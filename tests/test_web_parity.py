@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from amazons.board import Position, initial_position, move_to_str
+from amazons.bot.evaluate import evaluate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +38,7 @@ def test_js_engine_matches_python(tmp_path: Path) -> None:
         for _ in range(3 if (w, h) == (10, 10) else 6):
             pos = initial_position(w, h)
             sigs, counts, moves, names = [signature(pos)], [], [], []
+            evals = [evaluate(pos)]
             for _ in range(rng.randint(6, 40) if (w, h) != (10, 10) else 12):
                 ms = list(pos.moves())
                 if not ms:
@@ -47,6 +49,7 @@ def test_js_engine_matches_python(tmp_path: Path) -> None:
                 moves.append(m[0] | (m[1] << 8) | (m[2] << 16))
                 pos = pos.apply(m)
                 sigs.append(signature(pos))
+                evals.append(evaluate(pos))
             games.append(
                 {
                     "w": w,
@@ -55,6 +58,7 @@ def test_js_engine_matches_python(tmp_path: Path) -> None:
                     "counts": counts,
                     "moves": moves,
                     "names": names,
+                    "evals": evals,
                     "has_move_end": pos.has_move(),
                 }
             )

@@ -257,31 +257,22 @@ const Amazons = (() => {
     return arrowTargets(pos, from, to).includes(arrow);
   }
 
-  /* ---- evaluation: positive favours White ---- */
+  /* ---- evaluation after Lieberum, "An evaluation function for the game of amazons" ----
+   * Same formulas and parameters as src/amazons/bot/evaluate.py (checked numerically in
+   * tests/test_web_parity.py). Positive values favour White. Arrows and amazons block distances. */
+
+  const P = { kappa: 0.1, f1Scale: 10, splitT2: 0.4, splitC1: 0.3, splitC2: 0.3, malusMax: 12, malusW: 5, malusDecay: 3 };
 
   function queenDistances(pos, side) {
-    const { w, h, cells } = pos;
-    const n = w * h;
-    const dist = new Int16Array(n).fill(99);
+    const dist = new Array(pos.cells.length).fill(Infinity);
     let frontier = queenSquares(pos, side);
-    frontier.forEach((s) => { dist[s] = 0; });
     let d = 0;
     while (frontier.length) {
       d++;
       const next = [];
       for (const sq of frontier) {
-        const r0 = Math.floor(sq / w);
-        const c0 = sq % w;
-        for (const [dr, dc] of DIRS) {
-          let r = r0 + dr;
-          let c = c0 + dc;
-          while (r >= 0 && r < h && c >= 0 && c < w) {
-            const s = r * w + c;
-            if (cells[s] === ARROW) break; // queens do not block distance
-            if (dist[s] === 99) { dist[s] = d; next.push(s); }
-            r += dr;
-            c += dc;
-          }
+        for (const t of slide(pos, sq, -1)) {
+          if (dist[t] === Infinity) { dist[t] = d; next.push(t); }
         }
       }
       frontier = next;
@@ -289,11 +280,10 @@ const Amazons = (() => {
     return dist;
   }
 
-  function kingDistances(pos, side) {
+  function kingFrom(pos, sources) {
     const { w, h, cells } = pos;
-    const dist = new Int16Array(w * h).fill(99);
-    let frontier = queenSquares(pos, side);
-    frontier.forEach((s) => { dist[s] = 0; });
+    const dist = new Array(w * h).fill(Infinity);
+    let frontier = sources;
     let d = 0;
     while (frontier.length) {
       d++;
@@ -305,8 +295,8 @@ const Amazons = (() => {
           const r = r0 + dr;
           const c = c0 + dc;
           if (r < 0 || r >= h || c < 0 || c >= w) continue;
-          const s = r * w + c;
-          if (cells[s] !== ARROW && dist[s] === 99) { dist[s] = d; next.push(s); }
+          const t = r * w + c;
+          if (cells[t] === 0 && dist[t] === Infinity) { dist[t] = d; next.push(t); }
         }
       }
       frontier = next;
@@ -314,30 +304,69 @@ const Amazons = (() => {
     return dist;
   }
 
-  function evaluate(pos) {
-    const n = pos.w * pos.h;
-    let arrows = 0;
-    for (let i = 0; i < n; i++) if (pos.cells[i] === ARROW) arrows++;
-    const phase = arrows / n;
-    const tempo = pos.turn === WHITE ? 0.25 : -0.25;
-    const qw = queenDistances(pos, WHITE);
-    const qb = queenDistances(pos, BLACK);
-    const kw = kingDistances(pos, WHITE);
-    const kb = kingDistances(pos, BLACK);
-    let t1 = 0, c1 = 0, t2 = 0, c2 = 0, guard = 0;
-    for (let s = 0; s < n; s++) {
-      if (pos.cells[s] !== 0) continue;
-      const a = qw[s], b = qb[s];
-      t1 += a < b ? 1 : b < a ? -1 : tempo;
-      c1 += Math.pow(2, -a) - Math.pow(2, -b);
-      const ka = kw[s], kb2 = kb[s];
-      t2 += ka < kb2 ? 1 : kb2 < ka ? -1 : tempo;
-      c2 += Math.max(-1, Math.min(1, (kb2 - ka) / 6));
-      guard += (a === 1 && b > 1 ? 1 : 0) - (b === 1 && a > 1 ? 1 : 0);
+  const kingDistances = (pos, side) => kingFrom(pos, queenSquares(pos, side));
+
+  function emptyNeighbours(pos, sq) {
+    const { w, h, cells } = pos;
+    const r0 = Math.floor(sq / w);
+    const c0 = sq % w;
+    let n = 0;
+    for (const [dr, dc] of DIRS) {
+      const r = r0 + dr;
+      const c = c0 + dc;
+      if (r >= 0 && r < h && c >= 0 && c < w && cells[r * w + c] === 0) n++;
     }
-    const early = 1 - 0.7 * phase;
-    const late = 0.1 + 0.9 * phase;
-    return late * (t1 + t2) + early * (2 * c1 + c2) + 0.15 * guard;
+    return n;
+  }
+
+  function delta(n, m, kappa) {
+    if (n === Infinity && m === Infinity) return 0;
+    if (n === m) return kappa;
+    return n < m ? 1 : -1;
+  }
+  const localC1 = (n, m) => 2 * (Math.pow(2, -n) - Math.pow(2, -m));
+  function localC2(n, m) {
+    if (n === Infinity && m === Infinity) return 0;
+    if (n === Infinity) return -1;
+    if (m === Infinity) return 1;
+    return Math.max(-1, Math.min(1, (m - n) / 6));
+  }
+  function malus(w, alpha) {
+    const base = P.malusMax * w / (w + P.malusW);
+    return alpha <= 0 ? base : 0.9 * Math.exp(-alpha / P.malusDecay) * base;
+  }
+  function amazonMobility(pos, sq, otherDist) {
+    const kd = kingFrom(pos, [sq]);
+    let total = 0;
+    for (const b of slide(pos, sq, -1)) {
+      if (otherDist[b] === Infinity || kd[b] === Infinity) continue;
+      total += Math.pow(2, -kd[b]) * emptyNeighbours(pos, b);
+    }
+    return total;
+  }
+
+  function evaluate(pos) {
+    const kappa = pos.turn === WHITE ? P.kappa : -P.kappa;
+    const q1 = queenDistances(pos, WHITE);
+    const q2 = queenDistances(pos, BLACK);
+    const k1 = kingDistances(pos, WHITE);
+    const k2 = kingDistances(pos, BLACK);
+    let t1 = 0, t2 = 0, c1 = 0, c2 = 0, w = 0;
+    for (let a = 0; a < pos.cells.length; a++) {
+      if (pos.cells[a] !== 0) continue;
+      t1 += delta(q1[a], q2[a], kappa);
+      t2 += delta(k1[a], k2[a], kappa);
+      c1 += localC1(q1[a], q2[a]);
+      c2 += localC2(k1[a], k2[a]);
+      if (q1[a] !== Infinity && q2[a] !== Infinity) w += Math.pow(2, -Math.abs(q1[a] - q2[a]));
+    }
+    const f1 = 1 / (1 + w / P.f1Scale);
+    const r = 1 - f1;
+    const t = f1 * t1 + r * P.splitC1 * c1 + r * P.splitC2 * c2 + r * P.splitT2 * t2;
+    let m = 0;
+    for (const sq of queenSquares(pos, BLACK)) m += malus(w, amazonMobility(pos, sq, q1));
+    for (const sq of queenSquares(pos, WHITE)) m -= malus(w, amazonMobility(pos, sq, q2));
+    return t + m;
   }
 
   /* ---- search ---- */
@@ -414,7 +443,7 @@ const Amazons = (() => {
     const out = new Int8Array(pos.w * pos.h);
     for (let s = 0; s < out.length; s++) {
       if (pos.cells[s] !== 0) continue;
-      out[s] = qw[s] < qb[s] ? 1 : qb[s] < qw[s] ? -1 : 0;
+      out[s] = qw[s] < qb[s] ? 1 : qb[s] < qw[s] ? -1 : 0; // Infinity compares correctly
     }
     return out;
   }

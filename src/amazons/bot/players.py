@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from amazons.board import Move, Position
-from amazons.bot.evaluate import EvalConfig
+from amazons.bot.evaluate import T1_ONLY, EvalConfig
 from amazons.bot.search import SearchConfig, Searcher
 
 Player = Callable[[Position], Move]
@@ -51,10 +51,10 @@ ABLATIONS: dict[str, tuple[EvalConfig, bool]] = {
     "full": (EvalConfig(), True),
     "no_endgame": (EvalConfig(), False),
     "no_king": (EvalConfig(use_king=False), True),
-    "no_queen": (EvalConfig(use_queen=False, use_guard=False), True),
+    "no_queen": (EvalConfig(use_queen=False), True),
     "no_phase": (EvalConfig(use_phase=False), True),
-    "no_trap": (EvalConfig(use_trap=False), True),
-    "no_guard": (EvalConfig(use_guard=False), True),
+    "no_mobility": (EvalConfig(use_mobility=False), True),
+    "t1_only": (T1_ONLY, True),  # ARROW-style: territory by queen distance only
 }
 
 

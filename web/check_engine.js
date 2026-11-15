@@ -7,6 +7,7 @@ let checked = 0;
 for (const g of fixture) {
   let pos = A.initialPosition(g.w, g.h);
   if (pos.signature() !== g.sig[0]) throw new Error(`start layout differs for ${g.w}x${g.h}`);
+  if (Math.abs(A.evaluate(pos) - g.evals[0]) > 1e-9) throw new Error(`start evaluation differs for ${g.w}x${g.h}`);
   for (let i = 0; i < g.moves.length; i++) {
     const ms = A.moves(pos);
     if (ms.length !== g.counts[i]) throw new Error(`${g.w}x${g.h} ply ${i}: ${ms.length} vs ${g.counts[i]}`);
@@ -15,6 +16,8 @@ for (const g of fixture) {
     if (A.moveToString(m, g.w) !== g.names[i]) throw new Error(`notation differs: ${A.moveToString(m, g.w)} vs ${g.names[i]}`);
     if (A.parseMove(g.names[i], g.w, g.h) !== m) throw new Error(`parse differs for ${g.names[i]}`);
     pos = A.apply(pos, m);
+    const ev = A.evaluate(pos);
+    if (Math.abs(ev - g.evals[i + 1]) > 1e-9 * Math.max(1, Math.abs(ev))) throw new Error(`evaluation differs at ply ${i}: ${ev} vs ${g.evals[i + 1]}`);
     if (pos.signature() !== g.sig[i + 1]) throw new Error(`board differs after ply ${i}`);
     checked++;
   }

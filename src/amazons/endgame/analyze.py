@@ -10,45 +10,81 @@ import argparse
 import json
 import logging
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 from amazons.board import BLACK, WHITE, Position, parse_board
 from amazons.cgt import ZERO, add, outcome
 from amazons.cgt.game import fmt
+from amazons.endgame.territory import territory_bounds
 from amazons.endgame.values import classify, region_value, stops
 from amazons.log import setup_logging
-from amazons.regions import split_regions
+from amazons.regions import Region, region_position, split_regions
 
 log = logging.getLogger("amazons.analyze")
 
 
+def region_bounds(pos: Position, region: Region) -> tuple[int, int]:
+    """Bounds (White = Left) on a region too large to solve exactly, as in [1] section 4.
+
+    A territory of one colour is worth between the filling lower bound and its empty
+    squares; a contested region is bounded by plus or minus its empty squares.
+    """
+    if region.kind == "white":
+        return territory_bounds(region_board_single(pos, region))
+    if region.kind == "black":
+        lo, hi = territory_bounds(mirror_to_white(pos, region))
+        return -hi, -lo
+    return -region.empties, region.empties
+
+
+def region_board_single(pos: Position, region: Region) -> Position:
+    return region_position(pos, region)
+
+
+def mirror_to_white(pos: Position, region: Region) -> Position:
+    """The region with colours swapped so a Black territory can reuse the White routine."""
+    sub = region_position(pos, region)
+    return Position(sub.black, sub.white, sub.arrows, 0, sub.width, sub.height)
+
+
 def analyze(pos: Position, max_cells: int = 14) -> dict:
-    """Region-by-region analysis; regions above max_cells live squares are reported unsolved."""
+    """Region-by-region analysis.
+
+    Regions up to max_cells live squares get exact game values and the sum decides the
+    game for the side to move. Larger regions get the territory bounds of [1]; if every
+    region is solved or bounded, a verdict that holds whoever moves is given when the
+    bounds decide it (relaxed bounds: lower = right stop - epsilon, upper = left stop + epsilon).
+    """
     total = ZERO
     solved = True
     rows = []
+    lo = hi = Fraction(0)  # White (Left) perspective bounds on the whole sum
     for region in split_regions(pos):
         row: dict = {
             "squares": region.mask.bit_count(),
             "kind": region.kind,
             "empties": region.empties,
         }
-        if region.kind != "dead":
-            if region.mask.bit_count() > max_cells:
-                row["value"] = None
-                solved = False
-            else:
-                g = region_value(pos, region)
-                total = add(total, g)
-                left, right = stops(g)
-                row.update(
-                    value=fmt(g),
-                    type=classify(g),
-                    left_stop=str(left),
-                    right_stop=str(right),
-                )
         rows.append(row)
-    result: dict = {"regions": rows, "solved": solved}
+        if region.kind == "dead":
+            continue
+        if region.mask.bit_count() > max_cells:
+            solved = False
+            rlo, rhi = region_bounds(pos, region)
+            row.update(value=None, bounds=[rlo, rhi])
+            lo += rlo
+            hi += rhi
+            continue
+        g = region_value(pos, region)
+        total = add(total, g)
+        left, right = stops(g)
+        row.update(
+            value=fmt(g), type=classify(g), left_stop=str(left), right_stop=str(right)
+        )
+        lo += right
+        hi += left
+    result: dict = {"regions": rows, "solved": solved, "bounds": [str(lo), str(hi)]}
     if solved:
         oc = outcome(total)
         mover_is_left = pos.turn == WHITE
@@ -57,6 +93,10 @@ def analyze(pos: Position, max_cells: int = 14) -> dict:
             outcome=oc,
             mover_wins=oc in (("L", "N") if mover_is_left else ("R", "N")),
             mover="white" if mover_is_left else "black",
+        )
+    else:
+        result["verdict"] = (
+            "white wins" if lo > 0 else "black wins" if hi < 0 else "undecided"
         )
     return result
 
